@@ -2,7 +2,7 @@
   "id": "FEAT-004",
   "type": "fix",
   "description": "Address all 5 issues from the security review: proxy URL validation, CSV formula injection escape, fetchWithTimeout signal override fix, Escape key guard for input focus, shared AbortController for prober stop, and replace remaining innerHTML in renderResults.",
-  "status": "in_progress",
+  "status": "completed",
   "steps": [
     "Add https:// scheme validation in the settings save handler before persisting the proxy URL to localStorage. Validate with new URL(base) and reject non-https schemes.",
     "Escape CSV cells in prober export that start with =, +, -, @ by prefixing with a single quote. Also escape internal double quotes by doubling them.",
@@ -24,5 +24,5 @@
     "Run 'node --check script.js' to validate JavaScript syntax"
   ],
   "blocked_reason": null,
-  "findings": null
+  "findings": "All 6 fixes implemented and verified with node --check. Proxy URL validation uses new URL() + protocol check. CSV export uses escapeCsvCell helper that doubles quotes and prefixes formula chars. fetchWithTimeout accepts optional externalSignal parameter and uses { ...options, signal: controller.signal } spread order. Escape key checks activeElement.tagName. Shared proberAbortController created per probe session and aborted on stop. No results innerHTML replaced with DOM construction."
 }
