@@ -648,14 +648,20 @@ function getRequestDelay() {
   return saved !== null ? parseInt(saved, 10) : 50;
 }
 
-async function fetchWithTimeout(url, options = {}, timeoutMs = 10000) {
+async function fetchWithTimeout(url, options = {}, timeoutMs = 10000, externalSignal = null) {
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
+  const onExternalAbort = () => controller.abort();
+  if (externalSignal) {
+    if (externalSignal.aborted) { clearTimeout(timeoutId); controller.abort(); }
+    else externalSignal.addEventListener('abort', onExternalAbort);
+  }
   try {
-    const response = await fetch(url, { signal: controller.signal, ...options });
+    const response = await fetch(url, { ...options, signal: controller.signal });
     return response;
   } finally {
     clearTimeout(timeoutId);
+    if (externalSignal) externalSignal.removeEventListener('abort', onExternalAbort);
   }
 }
 
@@ -1165,6 +1171,7 @@ const proberExcludeLength = document.getElementById("proberExcludeLength");
 let proberData = []; // v2.0: Store results for filtering
 let activeProberFilter = "all";
 let isProberStopped = false;
+let proberAbortController = null;
 
 probeBtn.onclick = async () => {
   let url = proberUrlInput.value.trim();
@@ -1194,6 +1201,7 @@ probeBtn.onclick = async () => {
     stopProbeBtn.style.display = "inline-block";
     stopProbeBtn.disabled = false;
     isProberStopped = false;
+    proberAbortController = new AbortController();
 
     let completed = 0;
     const total = sensitivePaths.length;
@@ -1223,7 +1231,7 @@ probeBtn.onclick = async () => {
       const proxyUrlWithTarget = proxyUrl(fullUrl);
 
       try {
-        const res = await fetchWithTimeout(proxyUrlWithTarget, { method: 'GET' });
+        const res = await fetchWithTimeout(proxyUrlWithTarget, { method: 'GET' }, 10000, proberAbortController.signal);
         const status = res.status;
         const text = await res.text();
         const length = text.length;
@@ -1276,6 +1284,7 @@ probeBtn.onclick = async () => {
 stopProbeBtn.onclick = () => {
   isProberStopped = true;
   stopProbeBtn.disabled = true;
+  if (proberAbortController) proberAbortController.abort();
   proberStatus.innerText = "Stopping prober... Finishing current request.";
 };
 
@@ -1456,7 +1465,10 @@ function renderResults(filter = "", category = "all") {
 
   const sourceEntries = Object.entries(grouped);
   if (sourceEntries.length === 0) {
-    results.innerHTML = "<div class='status'>No results found matching your criteria.</div>";
+    const noResultsDiv = document.createElement("div");
+    noResultsDiv.className = "status";
+    noResultsDiv.textContent = "No results found matching your criteria.";
+    results.appendChild(noResultsDiv);
     return;
   }
 
@@ -1613,7 +1625,17 @@ function downloadFile(filename, content, type) {
       const delayVal = requestDelayInput ? requestDelayInput.value.trim() : '50';
 
       if (proxyVal) {
-        localStorage.setItem('jspider_proxy_url', proxyVal);
+        try {
+          const parsed = new URL(proxyVal);
+          if (parsed.protocol !== 'https:') {
+            alert('Proxy URL must use https:// scheme.');
+            return;
+          }
+          localStorage.setItem('jspider_proxy_url', proxyVal);
+        } catch (e) {
+          alert('Invalid Proxy URL. Please enter a valid https:// URL.');
+          return;
+        }
       }
       localStorage.setItem('jspider_request_delay', delayVal);
 
@@ -1672,6 +1694,7 @@ document.addEventListener("keydown", (e) => {
     e.preventDefault();
     probeBtn.click();
   } else if (e.key === "Escape") {
+    if (['INPUT', 'TEXTAREA'].includes(document.activeElement.tagName)) return;
     if (state.isScanning && !state.isCrawlerStopped) {
       stopScanBtn.click();
     } else if (!isProberStopped && proberProgressContainer.style.display !== "none") {
@@ -1704,8 +1727,14 @@ document.addEventListener("keydown", (e) => {
 
   if (proberExportCsv) {
     proberExportCsv.addEventListener("click", () => {
+      const escapeCsvCell = (val) => {
+        let str = String(val);
+        str = str.replace(/"/g, '""');
+        if (/^[=+\-@]/.test(str)) str = "'" + str;
+        return '"' + str + '"';
+      };
       const csv = "Path,Status,Length,URL\n" + proberData.map(d =>
-        `"${d.path}","${d.status}","${d.length}","${d.fullUrl}"`
+        `${escapeCsvCell(d.path)},${escapeCsvCell(d.status)},${escapeCsvCell(d.length)},${escapeCsvCell(d.fullUrl)}`
       ).join("\n");
       downloadFile("jspider-prober-results.csv", csv, "text/csv");
     });
