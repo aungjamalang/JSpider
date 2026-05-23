@@ -1,0 +1,20 @@
+{
+  "project_type": "Client-side JavaScript security reconnaissance tool (single-page app)",
+  "language": "JavaScript (ES6+, vanilla, no frameworks)",
+  "build_system": "None - static HTML/CSS/JS served directly, no build step",
+  "test_framework": "None - no test infrastructure exists",
+  "build_command": null,
+  "test_command": null,
+  "verification_instructions": "Open index.html in browser to visually verify. For automated checks, use Node.js to validate JavaScript syntax (node --check script.js). CSS can be validated by ensuring no parse errors.",
+  "snapshot_or_generated_files": null,
+  "setup_instructions": "No setup needed - pure client-side static files",
+  "environment_constraints": "No build system, no package manager, no test framework. Validation is limited to syntax checking with Node.js (node --check script.js).",
+  "contribution_requirements": "Keep everything client-side, no backend dependencies. Maintain existing functionality while enhancing.",
+  "key_patterns": "Global state object 'state' tracks scan results. secretPatterns is a flat object mapping pattern names to regex. extractSecretsWithLines() iterates secretPatterns. renderResults() displays results with type-based CSS classes (secret-item gets warning color). The secretTrigger regex provides fast-path optimization. blockedSecretKeywords filters false positives.",
+  "relevant_files": [
+    "script.js",
+    "style.css",
+    "index.html"
+  ],
+  "directory_structure": "Flat structure: index.html (main page), script.js (all logic), style.css (all styles), plus static assets (images, favicon, robots.txt, sitemap.xml, LICENSE, README.md)"
+}

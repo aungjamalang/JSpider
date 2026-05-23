@@ -35,5 +35,5 @@
     "Verify the confidence badge CSS classes exist in style.css"
   ],
   "blocked_reason": null,
-  "findings": "All changes implemented and verified with node --check. The secretPatterns array has 48 named entries (32 original + 16 new). Confidence badges render inline in the results list. The anti-URL filter now only blocks actual file paths."
+  "findings": "All changes implemented and verified with node --check. The secretPatterns array has 48 named entries (32 original + 16 new). Confidence badges render inline in the results list. The anti-URL filter now only blocks actual file paths. Post-review fixes applied: (1) placeholder filter split into value-only and context-only keyword lists so Stripe test keys are no longer suppressed, (2) OpenAI regex uses negative lookahead for known sk- prefixes, (3) stale allData comment updated, (4) exports include confidence, (5) Telegram pattern has word boundary, (6) dead Facebook validator removed."
 }
