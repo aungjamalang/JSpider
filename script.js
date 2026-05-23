@@ -646,49 +646,96 @@ const endpointRegex = new RegExp(
 );
 
 // Advanced Secret Detection Patterns
-const secretPatterns = {
-  "AWS Key": /AKIA[0-9A-Z]{16}/g,
-  "Google API": /AIza[0-9A-Za-z\-_]{35}/g,
-  "Stripe Live": /sk_live_[0-9a-zA-Z]{24,}/g,
-  "GitHub PAT": /ghp_[0-9a-zA-Z]{36}/g,
-  "Slack Token": /xox[baprs]-[0-9a-zA-Z\-]{10,48}/g,
-  "JWT": /eyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]+/g,
-  "Private Key": /-----BEGIN (?:RSA |EC )?PRIVATE KEY-----/g,
-  "MongoDB": /mongodb(?:\+srv)?:\/\/[^\s"\'<>]+/g,
-  "PostgreSQL": /postgres(?:ql)?:\/\/[^\s"\'<>]+/g,
-  "Algolia Admin API Key": /algolia.{0,32}([a-z0-9]{32})\b/gi,
-  "Algolia Application ID": /algolia.{0,16}([A-Z0-9]{10})\b/gi,
-  "Cloudflare API Token": /cloudflare.{0,32}(?:secret|private|access|key|token).{0,32}([a-z0-9_-]{38,42})\b/gi,
-  "Cloudflare Service Key": /(?:cloudflare|x-auth-user-service-key).{0,64}(v1\.0-[a-z0-9._-]{160,})\b/gi,
-  "MySQL URI with Credentials": /mysql:\/\/[a-z0-9._%+\-]+:[^\s:@]+@(?:\[[0-9a-f:.]+\]|[a-z0-9.-]+)(?::\d{2,5})?(?:\/[^\s"\'?:]+)?(?:\?[^\s"\']*)?/g,
-  "Segment Public API Token": /\bsgp_[A-Z0-9_-]{60,70}\b/g,
-  "Segment API Key": /(?:segment|sgmt).{0,16}(?:secret|private|access|key|token).{0,16}([A-Z0-9_-]{40,50}\.[A-Z0-9_-]{40,50})/gi,
-  "Facebook App ID": /(?:facebook|fb).{0,8}(?:app|application).{0,16}(\d{15})\b/gi,
-  "Facebook Secret Key": /(?:facebook|fb).{0,32}(?:api|app|application|client|consumer|secret|key).{0,32}([a-z0-9]{32})\b/gi,
-  "Facebook Access Token": /EAACEdEose0cBA[A-Z0-9]{20,}\b/g,
-  "Google OAuth2 Access Token": /\bya29\.[a-z0-9_-]{30,}\b/g,
-  "Slack Webhook": /https:\/\/hooks\.slack\.com\/services\/[A-Z0-9]+\/[A-Z0-9]+\/[A-Za-z0-9]+/g,
-  "Discord Webhook": /https:\/\/discord(?:app)?\.com\/api\/webhooks\/[0-9]+\/[A-Za-z0-9_-]+/g,
-  "Azure Storage Key": /DefaultEndpointsProtocol=https;AccountName=[^;]+;AccountKey=[A-Za-z0-9+/=]{88}/g,
-  "Digital Ocean Token": /dop_v1_[a-f0-9]{64}/g,
-  "GitLab PAT": /glpat-[0-9a-zA-Z\-_]{20}/g,
-  "GitHub App Token": /ghs_[0-9a-zA-Z]{36}/g,
-  "Stripe Test Key": /sk_test_[0-9a-zA-Z]{24,}/g,
-  "Square Access Token": /sq0atp-[0-9A-Za-z\-_]{22}/g,
-  "Redis URI": /redis(?:s)?:\/\/[^\s"'<>]+/g,
-  "Supabase Key": /sbp_[a-z0-9]{40}/g,
-  "NPM Token": /npm_[a-zA-Z0-9]{36}/g,
-  "Firebase DB URL": /https:\/\/[a-z0-9\-]+\.firebaseio\.com/g
-};
+const secretPatterns = [
+  { name: "AWS Key", regex: /AKIA[0-9A-Z]{16}/g, confidence: "high", validate: (val) => val.length === 20 },
+  { name: "Google API", regex: /AIza[0-9A-Za-z\-_]{35}/g, confidence: "medium" },
+  { name: "Stripe Live", regex: /sk_live_[0-9a-zA-Z]{24,}/g, confidence: "high" },
+  { name: "GitHub PAT", regex: /ghp_[0-9a-zA-Z]{36}/g, confidence: "high" },
+  { name: "Slack Token", regex: /xox[baprs]-[0-9a-zA-Z\-]{10,48}/g, confidence: "medium" },
+  { name: "JWT", regex: /eyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]+/g, confidence: "medium", validate: (val, ctx) => {
+    const lower = ctx.toLowerCase();
+    if (lower.includes("example") || lower.includes("test") || lower.includes("sample") || lower.includes("documentation")) return false;
+    return true;
+  }},
+  { name: "Private Key", regex: /-----BEGIN (?:RSA |EC )?PRIVATE KEY-----/g, confidence: "high" },
+  { name: "MongoDB", regex: /mongodb(?:\+srv)?:\/\/[^\s"\'<>]+/g, confidence: "medium", validate: (val) => {
+    const lower = val.toLowerCase();
+    if (lower.includes("localhost") || lower.includes("127.0.0.1") || lower.includes("example.com")) return false;
+    if (/[:@](?:password|xxx|\*{4}|changeme|<password>)[@/]/i.test(val)) return false;
+    return true;
+  }},
+  { name: "PostgreSQL", regex: /postgres(?:ql)?:\/\/[^\s"\'<>]+/g, confidence: "medium", validate: (val) => {
+    const lower = val.toLowerCase();
+    if (lower.includes("localhost") || lower.includes("127.0.0.1") || lower.includes("example.com")) return false;
+    if (/[:@](?:password|xxx|\*{4}|changeme|<password>)[@/]/i.test(val)) return false;
+    return true;
+  }},
+  { name: "Algolia Admin API Key", regex: /algolia.{0,32}([a-z0-9]{32})\b/gi, confidence: "medium", validate: (val) => /^[a-z0-9]{32}$/i.test(val) },
+  { name: "Algolia Application ID", regex: /algolia.{0,16}([A-Z0-9]{10})\b/gi, confidence: "medium", validate: (val) => /^[A-Z0-9]{10}$/.test(val) },
+  { name: "Cloudflare API Token", regex: /cloudflare.{0,32}(?:secret|private|access|key|token).{0,32}([a-z0-9_-]{38,42})\b/gi, confidence: "medium" },
+  { name: "Cloudflare Service Key", regex: /(?:cloudflare|x-auth-user-service-key).{0,64}(v1\.0-[a-z0-9._-]{160,})\b/gi, confidence: "medium" },
+  { name: "MySQL URI with Credentials", regex: /mysql:\/\/[a-z0-9._%+\-]+:[^\s:@]+@(?:\[[0-9a-f:.]+\]|[a-z0-9.-]+)(?::\d{2,5})?(?:\/[^\s"\'?:]+)?(?:\?[^\s"\']*)?/g, confidence: "medium", validate: (val) => {
+    const lower = val.toLowerCase();
+    if (lower.includes("localhost") || lower.includes("127.0.0.1") || lower.includes("example.com")) return false;
+    if (/[:@](?:password|xxx|\*{4}|changeme|<password>)[@/]/i.test(val)) return false;
+    return true;
+  }},
+  { name: "Segment Public API Token", regex: /\bsgp_[A-Z0-9_-]{60,70}\b/g, confidence: "high" },
+  { name: "Segment API Key", regex: /(?:segment|sgmt).{0,16}(?:secret|private|access|key|token).{0,16}([A-Z0-9_-]{40,50}\.[A-Z0-9_-]{40,50})/gi, confidence: "medium" },
+  { name: "Facebook App ID", regex: /(?:facebook|fb).{0,8}(?:app|application).{0,16}(\d{15})\b/gi, confidence: "medium", validate: (val) => {
+    const num = parseInt(val, 10);
+    if (num > 1e9 && num < 2e9) return false;
+    return true;
+  }},
+  { name: "Facebook Secret Key", regex: /(?:facebook|fb).{0,32}(?:api|app|application|client|consumer|secret|key).{0,32}([a-z0-9]{32})\b/gi, confidence: "medium" },
+  { name: "Facebook Access Token", regex: /EAACEdEose0cBA[A-Z0-9]{20,}\b/g, confidence: "high" },
+  { name: "Google OAuth2 Access Token", regex: /\bya29\.[a-z0-9_-]{30,}\b/g, confidence: "high" },
+  { name: "Slack Webhook", regex: /https:\/\/hooks\.slack\.com\/services\/[A-Z0-9]+\/[A-Z0-9]+\/[A-Za-z0-9]+/g, confidence: "medium" },
+  { name: "Discord Webhook", regex: /https:\/\/discord(?:app)?\.com\/api\/webhooks\/[0-9]+\/[A-Za-z0-9_-]+/g, confidence: "medium" },
+  { name: "Azure Storage Key", regex: /DefaultEndpointsProtocol=https;AccountName=[^;]+;AccountKey=[A-Za-z0-9+/=]{88}/g, confidence: "high" },
+  { name: "Digital Ocean Token", regex: /dop_v1_[a-f0-9]{64}/g, confidence: "high" },
+  { name: "GitLab PAT", regex: /glpat-[0-9a-zA-Z\-_]{20}/g, confidence: "high" },
+  { name: "GitHub App Token", regex: /ghs_[0-9a-zA-Z]{36}/g, confidence: "high" },
+  { name: "Stripe Test Key", regex: /sk_test_[0-9a-zA-Z]{24,}/g, confidence: "high" },
+  { name: "Square Access Token", regex: /sq0atp-[0-9A-Za-z\-_]{22}/g, confidence: "high" },
+  { name: "Redis URI", regex: /redis(?:s)?:\/\/[^\s"'<>]+/g, confidence: "medium", validate: (val) => {
+    const lower = val.toLowerCase();
+    if (lower.includes("localhost") || lower.includes("127.0.0.1") || lower.includes("example.com")) return false;
+    if (/[:@](?:password|xxx|\*{4}|changeme|<password>)[@/]/i.test(val)) return false;
+    return true;
+  }},
+  { name: "Supabase Key", regex: /sbp_[a-z0-9]{40}/g, confidence: "high" },
+  { name: "NPM Token", regex: /npm_[a-zA-Z0-9]{36}/g, confidence: "high" },
+  { name: "Firebase DB URL", regex: /https:\/\/[a-z0-9\-]+\.firebaseio\.com/g, confidence: "medium" },
+  // New patterns
+  { name: "Twilio API Key", regex: /SK[0-9a-fA-F]{32}/g, confidence: "high" },
+  { name: "Twilio Account SID", regex: /AC[0-9a-fA-F]{32}/g, confidence: "high" },
+  { name: "Mailgun API Key", regex: /key-[0-9a-zA-Z]{32}/g, confidence: "medium" },
+  { name: "SendGrid API Key", regex: /SG\.[a-zA-Z0-9_-]{22}\.[a-zA-Z0-9_-]{43}/g, confidence: "high" },
+  { name: "Shopify Token", regex: /shpat_[a-fA-F0-9]{32}/g, confidence: "high" },
+  { name: "Shopify Shared Secret", regex: /shpss_[a-fA-F0-9]{32}/g, confidence: "high" },
+  { name: "Datadog API Key", regex: /ddapi_[a-zA-Z0-9]{40}/g, confidence: "high" },
+  { name: "Vault Token", regex: /hvs\.[a-zA-Z0-9_-]{24,}/g, confidence: "high" },
+  { name: "Linear API Key", regex: /lin_api_[a-zA-Z0-9]{40}/g, confidence: "high" },
+  { name: "OpenAI API Key", regex: /sk-[a-zA-Z0-9]{48}/g, confidence: "high" },
+  { name: "Anthropic API Key", regex: /sk-ant-[a-zA-Z0-9_-]{90,}/g, confidence: "high" },
+  { name: "Vercel Token", regex: /vercel_[a-zA-Z0-9]{24}/g, confidence: "high" },
+  { name: "Mapbox Token", regex: /pk\.[a-zA-Z0-9]{60,}\.[a-zA-Z0-9_-]{20,}/g, confidence: "high" },
+  { name: "Telegram Bot Token", regex: /[0-9]{8,10}:[a-zA-Z0-9_-]{35}/g, confidence: "medium" },
+  { name: "PayPal Braintree Token", regex: /access_token\$production\$[0-9a-z]{16}\$[0-9a-f]{32}/g, confidence: "high" },
+  { name: "Dynatrace Token", regex: /dt0c01\.[a-zA-Z0-9]{24}\.[a-z0-9]{64}/g, confidence: "high" }
+];
 
 // Fast-Path Check: Only run detailed regexes if one of these keywords is present
-const secretTrigger = /AKIA|AIza|sk_live|ghp_|xox[baprs]|eyJ|-----BEGIN|mongodb|postgres|postgresql|algolia|cloudflare|mysql|sgp_|segment|sgmt|facebook|fb|ya29|hooks\.slack\.com|discord\.com\/api\/webhooks|DefaultEndpointsProtocol|dop_v1_|glpat-|ghs_|sk_test_|sq0atp-|redis|sbp_|npm_|firebaseio/i;
+const secretTrigger = /AKIA|AIza|sk_live|ghp_|xox[baprs]|eyJ|-----BEGIN|mongodb|postgres|postgresql|algolia|cloudflare|mysql|sgp_|segment|sgmt|facebook|fb|ya29|hooks\.slack\.com|discord\.com\/api\/webhooks|DefaultEndpointsProtocol|dop_v1_|glpat-|ghs_|sk_test_|sq0atp-|redis|sbp_|npm_|firebaseio|SK[0-9a-f]|AC[0-9a-f]|key-[0-9a-z]|SG\.|shpat_|shpss_|ddapi_|hvs\.|lin_api_|sk-[a-zA-Z0-9]|sk-ant-|vercel_|pk\.|dt0c01|access_token\$production|\d{8,10}:/i;
 
 const blockedSecretKeywords = [
   "defaultNumberingSystem", "defaultOutputCalendar", "twoDigitCutoffYear",
   "module.exports", "prototype", "constructor", "__proto__",
   "invalidExplanation", "DATE_MED", "TIME_WITH", "DATETIME_", "TIME_24"
 ];
+
+const placeholderKeywords = ['example', 'placeholder', 'test', 'sample', 'dummy', 'fake', 'your_', 'xxx', 'TODO', 'CHANGEME', 'INSERT', 'REPLACE'];
 
 // BLOCK garbage resource extensions
 const excludedExtensions = [
@@ -751,11 +798,11 @@ const updateStats = () => {
   document.getElementById("stat-parameters").innerText = state.parameters.size;
 };
 
-const addResult = (source, type, value, line = 0) => {
+const addResult = (source, type, value, line = 0, confidence = null) => {
   // Deduplicate same value at same line in same source ONLY if type is also the same
   if (state.allData.some(d => d.source === source && d.value === value && d.line === line && d.type === type)) return;
 
-  state.allData.push({ source, type, value, line });
+  state.allData.push({ source, type, value, line, confidence });
   if (type === "endpoint") state.endpoints.add(value);
   if (type === "secret") state.secrets.add(value);
   if (type === "file") state.files.add(value);
@@ -872,7 +919,7 @@ async function recursiveScan(url, maxDepth, currentDepth = 0, targetHost = null)
       }
     });
 
-    foundSecrets.forEach(s => addResult(normUrl, "secret", s.value, s.line));
+    foundSecrets.forEach(s => addResult(normUrl, "secret", s.value, s.line, s.confidence));
 
     foundFiles.forEach(f => {
       addResult(normUrl, "file", f.value, f.line);
@@ -926,21 +973,36 @@ function extractSecretsWithLines(content) {
   if (!secretTrigger.test(content)) return [];
 
   const found = [];
-  for (const [name, regex] of Object.entries(secretPatterns)) {
-    const matches = [...content.matchAll(regex)];
+  for (const pattern of secretPatterns) {
+    pattern.regex.lastIndex = 0;
+    const matches = [...content.matchAll(pattern.regex)];
     matches.forEach(m => {
       // Prefer capture group if present (m[1]), otherwise use whole match (m[0])
       let val = (m[1] || m[0]).trim();
 
       // Anti-URL & False Positive Filter
-      // skip long paths unless it's a URI
-      if (val.includes("/") && val.split("/").length > 3 && !val.includes("://")) return;
+      // Only filter actual file paths, not base64 keys containing slashes
+      if (val.includes("/") && !val.includes("://") && (val.startsWith("/") || val.startsWith("./") || val.startsWith("../")) && val.split("/").length > 3) return;
       if (blockedSecretKeywords.some(bk => val.includes(bk))) return;
       if (val.length < 8 || val.length > 500) return;
 
+      // Placeholder keyword filtering
+      const matchStart = m.index || 0;
+      const ctxStart = Math.max(0, matchStart - 50);
+      const ctxEnd = Math.min(content.length, matchStart + m[0].length + 50);
+      const surroundingContext = content.substring(ctxStart, ctxEnd);
+      const lowerContext = surroundingContext.toLowerCase();
+      const lowerVal = val.toLowerCase();
+
+      if (placeholderKeywords.some(kw => lowerContext.includes(kw.toLowerCase()) || lowerVal.includes(kw.toLowerCase()))) return;
+
+      // Run validate function if present
+      if (pattern.validate && !pattern.validate(val, surroundingContext)) return;
+
       found.push({
-        value: `${name}: ${val}`,
-        line: getLineNumber(content, m.index)
+        value: `${pattern.name}: ${val}`,
+        line: getLineNumber(content, m.index),
+        confidence: pattern.confidence
       });
     });
   }
@@ -1309,6 +1371,15 @@ function renderResults(filter = "", category = "all") {
 
       li.appendChild(lineSpan);
       li.appendChild(span);
+
+      if (item.type === 'secret' && item.confidence) {
+        const badge = document.createElement("span");
+        const level = item.confidence;
+        badge.className = `confidence-badge confidence-${level}`;
+        badge.innerText = level === 'high' ? 'HIGH' : level === 'medium' ? 'MED' : 'LOW';
+        li.appendChild(badge);
+      }
+
       li.appendChild(copyBtn);
       list.appendChild(li);
     });
