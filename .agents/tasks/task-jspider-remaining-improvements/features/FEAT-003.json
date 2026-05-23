@@ -2,7 +2,7 @@
   "id": "FEAT-003",
   "type": "feat",
   "description": "UX improvements: keyboard shortcuts (Enter to scan, Escape to stop), live badge counts on category tabs, prober export functionality (TXT/JSON/CSV), and scan history with localStorage persistence.",
-  "status": "in_progress",
+  "status": "completed",
   "steps": [
     "In script.js, add keyboard event listeners: (1) Enter key on #urlInput triggers scanBtn click (single page scan), (2) Escape key anywhere stops an active scan (triggers stopScanBtn click if scanning, or stopProbeBtn click if probing), (3) Enter key on #proberUrlInput triggers probeBtn click. Use keydown events and check event.key.",
     "Add live badge counts to crawler category tabs. In index.html, add a <span class='tab-badge'> element inside each .tab-btn in the filter-section (after the text span). In script.js, create an updateTabBadges() function that updates each badge: All shows total count, Endpoints shows state.endpoints.size, Parameters shows state.parameters.size, Secrets shows state.secrets.size, Files shows state.files.size. Call updateTabBadges() from updateStats(). Also add badges to prober filter tabs showing counts per status. Style badges in style.css as small rounded pill indicators.",
@@ -26,5 +26,5 @@
     "Grep for 'jspider_scan_history' in script.js"
   ],
   "blocked_reason": null,
-  "findings": ""
+  "findings": "All 4 UX improvements implemented and verified. Keyboard shortcuts: Enter on urlInput triggers scan, Enter on proberUrlInput triggers probe, Escape stops active scan/probe. Live tab badges update via updateTabBadges() called from updateStats(), and updateProberTabBadges() called during probing. Prober export section (TXT/JSON/CSV) shown after probing completes. Scan history saved to localStorage (max 10 entries) and rendered on page load. state.isScanning set to true/false at start/end of startScan."
 }
