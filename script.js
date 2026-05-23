@@ -826,6 +826,7 @@ const updateStats = () => {
   document.getElementById("stat-secrets").innerText = state.secrets.size;
   document.getElementById("stat-files").innerText = state.files.size;
   document.getElementById("stat-parameters").innerText = state.parameters.size;
+  updateTabBadges();
 };
 
 const addResult = (source, type, value, line = 0, confidence = null) => {
@@ -853,6 +854,7 @@ const startScan = async (maxDepth) => {
   if (!/^https?:\/\//i.test(siteUrl)) siteUrl = "https://" + siteUrl;
   siteUrl = normalizeUrl(siteUrl);
 
+  state.isScanning = true;
   state.scanned = 0;
   state.endpoints.clear();
   state.secrets.clear();
@@ -887,12 +889,14 @@ const startScan = async (maxDepth) => {
     document.getElementById("filter-section").style.display = "block";
     exportActions.style.display = "flex";
     renderResults();
+    saveScanHistory(siteUrl);
   } catch (e) {
     console.error(e);
     if (!state.isCrawlerStopped) {
       status.innerText = "Scan failed. Check console.";
     }
   }
+  state.isScanning = false;
   scanBtn.style.display = "inline-block";
   scanBtn.disabled = false;
   document.getElementById("fullScanBtn").style.display = "inline-block";
@@ -1232,6 +1236,7 @@ probeBtn.onclick = async () => {
         proberStat200.innerText = stats[200];
         proberStat403.innerText = stats[403];
         proberStat404.innerText = stats[404];
+        updateProberTabBadges();
 
         const resultItem = { path, status, fullUrl, length };
         proberData.push(resultItem);
@@ -1244,6 +1249,7 @@ probeBtn.onclick = async () => {
         console.warn('Prober fetch failed:', path, e);
         stats[404]++;
         proberStat404.innerText = stats[404];
+        updateProberTabBadges();
         const resultItem = { path, status: "ERROR", fullUrl, length: 0 };
         proberData.push(resultItem);
 
@@ -1256,6 +1262,9 @@ probeBtn.onclick = async () => {
       proberStatus.innerText = `Probing complete! ${total} paths checked.`;
     }
     proberFilterSection.style.display = "flex";
+    const proberExportSection = document.getElementById("proberExportSection");
+    if (proberExportSection) proberExportSection.style.display = "flex";
+    updateProberTabBadges();
   } catch (e) {
     alert("Invalid URL");
   } finally {
@@ -1613,3 +1622,173 @@ function downloadFile(filename, content, type) {
     });
   }
 })();
+
+// ==================== TAB BADGES ====================
+function updateTabBadges() {
+  const tabs = document.querySelectorAll("#filter-section .tab-btn");
+  tabs.forEach(btn => {
+    const tab = btn.dataset.tab;
+    const badge = btn.querySelector(".tab-badge");
+    if (!badge) return;
+    let count = 0;
+    if (tab === "all") count = state.allData.length;
+    else if (tab === "endpoints") count = state.endpoints.size;
+    else if (tab === "parameters") count = state.parameters.size;
+    else if (tab === "secrets") count = state.secrets.size;
+    else if (tab === "files") count = state.files.size;
+    badge.textContent = count > 0 ? count : "";
+  });
+}
+
+function updateProberTabBadges() {
+  const stats = { all: 0, 200: 0, 403: 0, 404: 0 };
+  proberData.forEach(item => {
+    stats.all++;
+    const s = parseInt(item.status);
+    if (s === 200) stats[200]++;
+    else if (s === 403 || s === 401) stats[403]++;
+    else stats[404]++;
+  });
+  const tabs = document.querySelectorAll("#prober-filter-section .tab-btn");
+  tabs.forEach(btn => {
+    const filter = btn.getAttribute("data-prober-filter");
+    const badge = btn.querySelector(".tab-badge");
+    if (!badge) return;
+    let count = 0;
+    if (filter === "all") count = stats.all;
+    else if (filter === "200") count = stats[200];
+    else if (filter === "403") count = stats[403];
+    else if (filter === "404") count = stats[404];
+    badge.textContent = count > 0 ? count : "";
+  });
+}
+
+// ==================== KEYBOARD SHORTCUTS ====================
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Enter" && document.activeElement === urlInput) {
+    e.preventDefault();
+    scanBtn.click();
+  } else if (e.key === "Enter" && document.activeElement === proberUrlInput) {
+    e.preventDefault();
+    probeBtn.click();
+  } else if (e.key === "Escape") {
+    if (state.isScanning && !state.isCrawlerStopped) {
+      stopScanBtn.click();
+    } else if (!isProberStopped && proberProgressContainer.style.display !== "none") {
+      stopProbeBtn.click();
+    }
+  }
+});
+
+// ==================== PROBER EXPORT ====================
+(function initProberExport() {
+  const proberExportTxt = document.getElementById("proberExportTxt");
+  const proberExportJson = document.getElementById("proberExportJson");
+  const proberExportCsv = document.getElementById("proberExportCsv");
+
+  if (proberExportTxt) {
+    proberExportTxt.addEventListener("click", () => {
+      const content = proberData.map(d =>
+        `[${d.status}] ${d.path} (${d.length} bytes) - ${d.fullUrl}`
+      ).join("\n");
+      downloadFile("jspider-prober-results.txt", content, "text/plain");
+    });
+  }
+
+  if (proberExportJson) {
+    proberExportJson.addEventListener("click", () => {
+      const json = JSON.stringify(proberData, null, 2);
+      downloadFile("jspider-prober-results.json", json, "application/json");
+    });
+  }
+
+  if (proberExportCsv) {
+    proberExportCsv.addEventListener("click", () => {
+      const csv = "Path,Status,Length,URL\n" + proberData.map(d =>
+        `"${d.path}","${d.status}","${d.length}","${d.fullUrl}"`
+      ).join("\n");
+      downloadFile("jspider-prober-results.csv", csv, "text/csv");
+    });
+  }
+})();
+
+// ==================== SCAN HISTORY ====================
+function saveScanHistory(url) {
+  try {
+    let history = JSON.parse(localStorage.getItem('jspider_scan_history') || '[]');
+    const entry = {
+      url: url,
+      date: new Date().toISOString(),
+      endpoints: state.endpoints.size,
+      secrets: state.secrets.size,
+      files: state.files.size
+    };
+    history.unshift(entry);
+    if (history.length > 10) history = history.slice(0, 10);
+    localStorage.setItem('jspider_scan_history', JSON.stringify(history));
+    renderScanHistory();
+  } catch (e) { console.warn('saveScanHistory failed:', e); }
+}
+
+function renderScanHistory() {
+  const section = document.getElementById("scanHistorySection");
+  const list = document.getElementById("scanHistoryList");
+  if (!section || !list) return;
+
+  try {
+    const history = JSON.parse(localStorage.getItem('jspider_scan_history') || '[]');
+    if (history.length === 0) {
+      section.style.display = "none";
+      return;
+    }
+
+    section.style.display = "block";
+    list.innerHTML = "";
+
+    history.forEach(item => {
+      const row = document.createElement("div");
+      row.className = "scan-history-item";
+      row.addEventListener("click", () => {
+        urlInput.value = item.url;
+      });
+
+      const urlSpan = document.createElement("span");
+      urlSpan.className = "scan-history-url";
+      urlSpan.textContent = item.url.length > 40 ? item.url.substring(0, 40) + "..." : item.url;
+      urlSpan.title = item.url;
+
+      const metaDiv = document.createElement("div");
+      metaDiv.className = "scan-history-meta";
+
+      const dateSpan = document.createElement("span");
+      const d = new Date(item.date);
+      dateSpan.textContent = d.toLocaleDateString() + " " + d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+
+      const countsDiv = document.createElement("div");
+      countsDiv.className = "scan-history-counts";
+      countsDiv.innerHTML = "";
+
+      const epSpan = document.createElement("span");
+      epSpan.textContent = item.endpoints + " ep";
+      countsDiv.appendChild(epSpan);
+
+      const secSpan = document.createElement("span");
+      secSpan.textContent = item.secrets + " sec";
+      countsDiv.appendChild(secSpan);
+
+      const fileSpan = document.createElement("span");
+      fileSpan.textContent = item.files + " files";
+      countsDiv.appendChild(fileSpan);
+
+      metaDiv.appendChild(countsDiv);
+      metaDiv.appendChild(dateSpan);
+
+      row.appendChild(urlSpan);
+      row.appendChild(metaDiv);
+      list.appendChild(row);
+    });
+  } catch (e) { console.warn('renderScanHistory failed:', e); }
+}
+
+// Render scan history on page load
+renderScanHistory();

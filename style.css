@@ -1180,6 +1180,30 @@ body {
   box-shadow: 0 4px 15px rgba(99, 102, 241, 0.3);
 }
 
+/* Tab Badge */
+.tab-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.7rem;
+  font-weight: 600;
+  min-width: 20px;
+  padding: 2px 6px;
+  border-radius: var(--radius-full);
+  margin-left: 6px;
+  background: rgba(255, 255, 255, 0.15);
+  color: var(--text-muted);
+}
+
+.tab-badge:empty {
+  display: none;
+}
+
+.tab-btn.active .tab-badge {
+  background: rgba(255, 255, 255, 0.25);
+  color: white;
+}
+
 /* Green for Found (200) */
 .prober-tabs .prober-tab-200.active {
   background: linear-gradient(135deg, var(--success), var(--success-light)) !important;
@@ -1616,6 +1640,89 @@ body {
 
 .prober-results-list::-webkit-scrollbar-thumb:hover {
   background: rgba(255, 255, 255, 0.3);
+}
+
+/* ==================== SCAN HISTORY ==================== */
+.scan-history-section {
+  margin-top: var(--space-lg);
+  position: relative;
+  z-index: 1;
+}
+
+.scan-history-title {
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--text-muted);
+  margin-bottom: var(--space-sm);
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+}
+
+.scan-history-title i {
+  color: var(--primary-light);
+}
+
+.scan-history-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+}
+
+.scan-history-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 14px;
+  background: var(--glass-bg);
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  transition: var(--transition-fast);
+}
+
+.scan-history-item:hover {
+  background: var(--glass-bg-light);
+  border-color: var(--glass-border-light);
+  transform: translateX(4px);
+}
+
+.scan-history-url {
+  font-size: 0.85rem;
+  color: var(--text-secondary);
+  font-weight: 500;
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.scan-history-meta {
+  display: flex;
+  align-items: center;
+  gap: var(--space-md);
+  font-size: 0.75rem;
+  color: var(--text-dim);
+  flex-shrink: 0;
+}
+
+.scan-history-counts {
+  display: flex;
+  gap: var(--space-sm);
+}
+
+.scan-history-counts span {
+  padding: 2px 6px;
+  border-radius: var(--radius-full);
+  background: rgba(255, 255, 255, 0.08);
+  font-size: 0.7rem;
+}
+
+/* ==================== PROBER EXPORT ==================== */
+.prober-export-section {
+  margin-top: var(--space-lg);
+  padding: var(--space-lg);
+  border-radius: var(--radius-lg);
 }
 
 /* ==================== FOOTER ==================== */
