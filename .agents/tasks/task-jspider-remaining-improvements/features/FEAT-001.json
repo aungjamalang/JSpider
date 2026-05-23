@@ -1,0 +1,26 @@
+{
+  "id": "FEAT-001",
+  "type": "fix",
+  "description": "Security fixes and error handling improvements: replace innerHTML XSS vector in renderProberLine with safe DOM methods, add configurable proxy URL with localStorage persistence, and replace all empty catch blocks with console.warn logging.",
+  "status": "in_progress",
+  "steps": [
+    "In script.js, refactor renderProberLine() to use textContent and DOM element creation instead of innerHTML. The function currently builds HTML strings with path names and URLs from external sources - an XSS vector. Create elements programmatically (createElement, textContent, appendChild). Keep the same visual structure and class names.",
+    "Add a settings section to index.html - a collapsible panel below the hero section and above the crawler section. Include a text input for 'Proxy URL' with id='proxyUrlInput', and a 'Request Delay (ms)' number input with id='requestDelayInput' (default 50). Include a 'Save Settings' button. Style it in style.css with the existing glass-card pattern.",
+    "In script.js, replace the hardcoded proxyUrl function. On page load, read localStorage key 'jspider_proxy_url' and 'jspider_request_delay'. If no saved value, default to 'https://aged-unit-e2e8.iamshafayat.workers.dev/?url='. The proxyUrl() function should use this stored/default value. Add event handler for the Save Settings button to persist both values to localStorage.",
+    "Replace all empty catch blocks in script.js with console.warn() logging. Specifically: (1) normalizeUrl catch - add console.warn('normalizeUrl failed:', url, e), (2) directoryfyUrl catch - add console.warn('directoryfyUrl failed:', url, e), (3) extractInternalLinks inner catch - add console.warn('extractInternalLinks: invalid URL', match[1], e), (4) extractScriptUrls inner catch - add console.warn('extractScriptUrls: invalid URL', match[1], e), (5) copyToClipboard catch - add console.warn('Clipboard write failed:', e)."
+  ],
+  "acceptance_criteria": [
+    "renderProberLine() no longer uses innerHTML - only textContent, createElement, and appendChild",
+    "A settings section exists in index.html with proxy URL input and request delay input",
+    "The proxyUrl() function reads from localStorage and falls back to the default worker URL",
+    "All previously empty catch blocks now log warnings with console.warn",
+    "Running 'node --check script.js' passes without syntax errors"
+  ],
+  "verification": [
+    "Run 'node --check script.js' to validate JavaScript syntax",
+    "Grep script.js for innerHTML usage in renderProberLine - should find none",
+    "Grep script.js for empty catch blocks (pattern 'catch { }' or 'catch {}') - should find none"
+  ],
+  "blocked_reason": null,
+  "findings": ""
+}

@@ -621,7 +621,7 @@ const normalizeUrl = (url) => {
     const u = new URL(url);
     // Preserving trailing slashes for directory fidelity
     return u.origin + u.pathname + u.search;
-  } catch { return url; }
+  } catch (e) { console.warn('normalizeUrl failed:', url, e); return url; }
 };
 
 // Helper to ensure base URL is treated as a directory for relative path resolution
@@ -634,11 +634,19 @@ const directoryfyUrl = (url) => {
     if (!lastPart.includes('.')) {
       return url + '/';
     }
-  } catch { }
+  } catch (e) { console.warn('directoryfyUrl failed:', url, e); }
   return url;
 };
 
-const proxyUrl = (url) => `https://aged-unit-e2e8.iamshafayat.workers.dev/?url=${encodeURIComponent(url)}`;
+const proxyUrl = (url) => {
+  const base = localStorage.getItem('jspider_proxy_url') || 'https://aged-unit-e2e8.iamshafayat.workers.dev/?url=';
+  return `${base}${encodeURIComponent(url)}`;
+};
+
+function getRequestDelay() {
+  const saved = localStorage.getItem('jspider_request_delay');
+  return saved !== null ? parseInt(saved, 10) : 50;
+}
 
 const endpointRegex = new RegExp(
   `(?:"|')((?:[a-zA-Z]{1,10}:\\/\\/|\\/\\/)[^"']*?|(?:\\/|\\.\\/|\\.\\.\\/)[^"'\\s<>]+|[a-zA-Z0-9_\\-/]+\\.[a-z]{1,5}(?:\\?[^"'\\s]*)?)(?:"|')`,
@@ -1041,7 +1049,7 @@ function extractInternalLinks(html, baseUrl) {
         !url.pathname.endsWith(".js") && !url.pathname.endsWith(".css")) {
         links.push(normalizeUrl(url.href.split("#")[0]));
       }
-    } catch { }
+    } catch (e) { console.warn('extractInternalLinks: invalid URL', match[1], e); }
   }
   return [...new Set(links)];
 }
@@ -1063,7 +1071,7 @@ function extractScriptUrls(html, baseUrl) {
       if (scriptHost === targetHost || url.hostname.endsWith("." + targetHost) || !url.hostname) {
         scripts.push(normalizeUrl(url.href));
       }
-    } catch { }
+    } catch (e) { console.warn('extractScriptUrls: invalid URL', match[1], e); }
   }
   return [...new Set(scripts)];
 }
@@ -1159,7 +1167,7 @@ probeBtn.onclick = async () => {
       // Ensure path starts with / but origin doesn't end with it
       const cleanPath = path.startsWith("/") ? path : "/" + path;
       const fullUrl = origin + cleanPath;
-      const proxyUrlWithTarget = `https://aged-unit-e2e8.iamshafayat.workers.dev/?url=${encodeURIComponent(fullUrl)}`;
+      const proxyUrlWithTarget = proxyUrl(fullUrl);
 
       try {
         const res = await fetch(proxyUrlWithTarget, { method: 'GET' });
@@ -1278,23 +1286,62 @@ function renderProberLine(path, status, fullUrl, length) {
   else if (status === 401) statusClass = "status-401"; // Dark Orange
   else if (status === 404) statusClass = "status-404"; // Red (Specified)
 
-  const lengthDisplay = length !== undefined ? `<span class="prober-length" style="color:var(--text-dim); font-size:0.85em; font-family: monospace;">[${length}]</span>` : '';
+  // Path span
+  const pathSpan = document.createElement("span");
+  pathSpan.className = "prober-path";
+  pathSpan.style.cssText = "flex: 1; word-break: break-all; padding-right: 15px;";
+  pathSpan.textContent = path;
 
-  let openBtnHtml = "";
+  // Right container
+  const rightDiv = document.createElement("div");
+  rightDiv.style.cssText = "display: flex; align-items: center; justify-content: flex-end; flex-shrink: 0;";
+
+  // Status span
+  const statusSpan = document.createElement("span");
+  statusSpan.className = `prober-status ${statusClass}`;
+  statusSpan.style.cssText = "width: 50px; text-align: center;";
+  statusSpan.textContent = status;
+
+  // Open button container
+  const openDiv = document.createElement("div");
+  openDiv.style.cssText = "width: 75px; text-align: center; margin-left: 5px;";
+
   if (status === 200) {
-    openBtnHtml = `<a href="${fullUrl}" target="_blank" class="prober-open-btn-200" style="margin-left: 0;">OPEN🔗</a>`;
+    const openLink = document.createElement("a");
+    openLink.href = fullUrl;
+    openLink.target = "_blank";
+    openLink.className = "prober-open-btn-200";
+    openLink.style.marginLeft = "0";
+    openLink.textContent = "OPEN\u{1F517}";
+    openDiv.appendChild(openLink);
   } else if (status === 403 || status === 401) {
-    openBtnHtml = `<a href="${fullUrl}" target="_blank" class="prober-open-btn-403" style="margin-left: 0;">OPEN🔗</a>`;
+    const openLink = document.createElement("a");
+    openLink.href = fullUrl;
+    openLink.target = "_blank";
+    openLink.className = "prober-open-btn-403";
+    openLink.style.marginLeft = "0";
+    openLink.textContent = "OPEN\u{1F517}";
+    openDiv.appendChild(openLink);
   }
 
-  line.innerHTML = `
-    <span class="prober-path" style="flex: 1; word-break: break-all; padding-right: 15px;">${path}</span>
-    <div style="display: flex; align-items: center; justify-content: flex-end; flex-shrink: 0;">
-      <span class="prober-status ${statusClass}" style="width: 50px; text-align: center;">${status}</span>
-      <div style="width: 75px; text-align: center; margin-left: 5px;">${openBtnHtml}</div>
-      <div style="width: 75px; text-align: right; margin-left: 5px;">${lengthDisplay}</div>
-    </div>
-  `;
+  // Length display container
+  const lengthDiv = document.createElement("div");
+  lengthDiv.style.cssText = "width: 75px; text-align: right; margin-left: 5px;";
+
+  if (length !== undefined) {
+    const lengthSpan = document.createElement("span");
+    lengthSpan.className = "prober-length";
+    lengthSpan.style.cssText = "color:var(--text-dim); font-size:0.85em; font-family: monospace;";
+    lengthSpan.textContent = `[${length}]`;
+    lengthDiv.appendChild(lengthSpan);
+  }
+
+  rightDiv.appendChild(statusSpan);
+  rightDiv.appendChild(openDiv);
+  rightDiv.appendChild(lengthDiv);
+
+  line.appendChild(pathSpan);
+  line.appendChild(rightDiv);
 
   // Remove loading text if first result
   if (proberResults.querySelector(".status")) proberResults.innerHTML = "";
@@ -1395,7 +1442,7 @@ async function copyToClipboard(text, btn) {
       btn.classList.remove("copied");
       btn.innerText = "📋";
     }, 2000);
-  } catch { }
+  } catch (e) { console.warn('Clipboard write failed:', e); }
 }
 
 // Tabs & Filter Logic (Crawler Section)
@@ -1462,3 +1509,42 @@ function downloadFile(filename, content, type) {
     document.body.removeChild(link);
   }, 0);
 }
+
+// Settings Panel
+(function initSettings() {
+  const settingsToggle = document.getElementById("settingsToggle");
+  const settingsContent = document.getElementById("settingsContent");
+  const settingsProxyUrl = document.getElementById("settingsProxyUrl");
+  const requestDelayInput = document.getElementById("requestDelayInput");
+  const saveSettingsBtn = document.getElementById("saveSettingsBtn");
+
+  if (settingsToggle && settingsContent) {
+    settingsToggle.addEventListener("click", () => {
+      const isOpen = settingsContent.style.display !== "none";
+      settingsContent.style.display = isOpen ? "none" : "block";
+      settingsToggle.querySelector(".settings-arrow").textContent = isOpen ? "\u25B6" : "\u25BC";
+    });
+  }
+
+  if (settingsProxyUrl) {
+    settingsProxyUrl.value = localStorage.getItem('jspider_proxy_url') || 'https://aged-unit-e2e8.iamshafayat.workers.dev/?url=';
+  }
+  if (requestDelayInput) {
+    requestDelayInput.value = localStorage.getItem('jspider_request_delay') || '50';
+  }
+
+  if (saveSettingsBtn) {
+    saveSettingsBtn.addEventListener("click", () => {
+      const proxyVal = settingsProxyUrl ? settingsProxyUrl.value.trim() : '';
+      const delayVal = requestDelayInput ? requestDelayInput.value.trim() : '50';
+
+      if (proxyVal) {
+        localStorage.setItem('jspider_proxy_url', proxyVal);
+      }
+      localStorage.setItem('jspider_request_delay', delayVal);
+
+      saveSettingsBtn.textContent = "Saved!";
+      setTimeout(() => { saveSettingsBtn.textContent = "Save Settings"; }, 2000);
+    });
+  }
+})();
