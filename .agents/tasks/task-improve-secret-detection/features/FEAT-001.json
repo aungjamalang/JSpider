@@ -1,0 +1,39 @@
+{
+  "id": "FEAT-001",
+  "type": "refactor",
+  "description": "Refactor secretPatterns from flat regex dict to structured array with metadata, add 16 new patterns, add confidence scoring, add validation functions with placeholder filtering, update extractSecretsWithLines and secretTrigger, fix the anti-URL filter, and add confidence badge UI in CSS",
+  "status": "in_progress",
+  "steps": [
+    "1. In script.js, replace the `const secretPatterns = { ... }` object (currently ~line 462-498) with a new `const secretPatterns = [...]` array of objects. Each object has: { name: string, regex: RegExp, confidence: 'high'|'medium'|'low', validate?: function(match, context) => boolean }. Migrate all existing patterns into the new structure with appropriate confidence levels: AKIA/ghp_/ghs_/glpat/sk_live/sk_test/dop_v1/npm_/sbp_/sgp_ are 'high', JWT/MongoDB/PostgreSQL/MySQL/Redis/Algolia/Cloudflare/Facebook are 'medium', the rest are 'medium' or 'low' based on false-positive likelihood.",
+    "2. Add the 16 new secret patterns to the array: Twilio API Key (/SK[0-9a-fA-F]{32}/g, high), Twilio Account SID (/AC[0-9a-fA-F]{32}/g, high), Mailgun API Key (/key-[0-9a-zA-Z]{32}/g, medium), SendGrid API Key (/SG\\.[a-zA-Z0-9_-]{22}\\.[a-zA-Z0-9_-]{43}/g, high), Shopify Token (/shpat_[a-fA-F0-9]{32}/g, high), Shopify Shared Secret (/shpss_[a-fA-F0-9]{32}/g, high), Datadog API Key (/ddapi_[a-zA-Z0-9]{40}/g, high), Vault Token (/hvs\\.[a-zA-Z0-9_-]{24,}/g, high), Linear API Key (/lin_api_[a-zA-Z0-9]{40}/g, high), OpenAI API Key (/sk-[a-zA-Z0-9]{48}/g, high), Anthropic API Key (/sk-ant-[a-zA-Z0-9_-]{90,}/g, high), Vercel Token (/vercel_[a-zA-Z0-9]{24}/g, high), Mapbox Token (/pk\\.[a-zA-Z0-9]{60,}\\.[a-zA-Z0-9_-]{20,}/g, high), Telegram Bot Token (/[0-9]{8,10}:[a-zA-Z0-9_-]{35}/g, medium), PayPal Braintree Token (/access_token\\$production\\$[0-9a-z]{16}\\$[0-9a-f]{32}/g, high), Dynatrace Token (/dt0c01\\.[a-zA-Z0-9]{24}\\.[a-z0-9]{64}/g, high).",
+    "3. Add validate functions to reduce false positives: (a) For MongoDB/PostgreSQL/MySQL/Redis URIs: skip if the matched value contains 'localhost', '127.0.0.1', 'example.com', or if password portion matches placeholders like 'password', 'xxx', '****', 'changeme', '<password>'. (b) For Facebook App ID: validate it's not a timestamp (check value is not within typical Unix timestamp ranges or doesn't have date-like context). (c) For JWT: skip if surrounding context (50 chars) contains 'example', 'test', 'sample', 'documentation'. (d) For Algolia patterns: add stricter validation that the captured group is alphanumeric and exactly 32 chars for key / 10 chars for app id. (e) For AWS Key: validate the captured AKIA match is exactly 20 characters total.",
+    "4. Add a top-level placeholder/comment filter. Create a `const placeholderKeywords = ['example', 'placeholder', 'test', 'sample', 'dummy', 'fake', 'your_', 'xxx', 'TODO', 'CHANGEME', 'INSERT', 'REPLACE']` array. In extractSecretsWithLines, after matching a secret, get surrounding context (50 chars before and after the match), and skip the match if the surrounding context (case-insensitive) contains any of these placeholder keywords. Also skip if the matched value itself contains any of these (case-insensitive).",
+    "5. Update `extractSecretsWithLines` function to work with the new array structure. Iterate over secretPatterns array instead of Object.entries. Call pattern.validate(matchValue, surroundingContext) if the validate function exists, and skip the match if it returns false. Include the confidence level in the returned objects: return { value: `${pattern.name}: ${val}`, line: ..., confidence: pattern.confidence }.",
+    "6. Update the `addResult` function signature and the state.allData structure to accept an optional `confidence` field. In addResult, store confidence alongside source/type/value/line. Update the allData push: `state.allData.push({ source, type, value, line, confidence })`.",
+    "7. Fix the anti-URL filter in extractSecretsWithLines. Replace the current check `if (val.includes('/') && val.split('/').length > 3 && !val.includes('://')) return;` with a smarter check: only filter out values that look like file paths (start with '/' or './' or '../' and contain path-like segments with extensions), NOT base64-encoded keys that happen to contain slashes. The new logic should be: `if (val.includes('/') && !val.includes('://') && (val.startsWith('/') || val.startsWith('./') || val.startsWith('../')) && val.split('/').length > 3) return;`",
+    "8. Update the `secretTrigger` fast-path regex to include trigger keywords for all new patterns. Add: SK[0-9a-f], AC[0-9a-f], key-[0-9a-z], SG\\., shpat_, shpss_, ddapi_, hvs\\., lin_api_, sk-[a-zA-Z0-9], sk-ant-, vercel_, pk\\., dt0c01, access_token\\$production, and a pattern for telegram bot tokens (digits followed by colon).",
+    "9. Update the `renderResults` function in script.js to show confidence badges next to secrets. When rendering a secret item (item.type === 'secret'), add a small colored badge/dot showing confidence level. The badge should be a <span> with class 'confidence-badge confidence-{level}' showing the level text (HIGH/MED/LOW).",
+    "10. Add CSS styles in style.css for the confidence badges: `.confidence-badge` base style (small pill-shaped badge, uppercase text, 0.65rem font-size, font-weight 600, padding 2px 8px, border-radius var(--radius-full), margin-left 8px, display inline-block), `.confidence-high` (green background rgba(16,185,129,0.2), color var(--success)), `.confidence-medium` (orange/yellow background rgba(245,158,11,0.2), color var(--warning)), `.confidence-low` (red/dim background rgba(239,68,68,0.2), color var(--danger-light))."
+  ],
+  "acceptance_criteria": [
+    "secretPatterns is now an array of objects with name, regex, confidence, and optional validate properties",
+    "All 16 new patterns are present in the secretPatterns array",
+    "extractSecretsWithLines iterates the array structure correctly and returns objects with confidence field",
+    "Validation functions filter out localhost/placeholder URIs, test JWTs, and invalid Algolia/AWS matches",
+    "Placeholder keyword filtering skips matches with surrounding context containing test/example/placeholder words",
+    "The secretTrigger regex includes trigger words for all new patterns",
+    "The anti-URL filter no longer blocks base64 keys containing slashes - only actual file paths",
+    "The renderResults function shows confidence badges next to secret items",
+    "CSS for confidence badges is added to style.css",
+    "The addResult function and state.allData accept and store the confidence field",
+    "Existing non-secret functionality (endpoints, files, parameters, prober) remains unchanged",
+    "script.js passes syntax validation with node --check"
+  ],
+  "verification": [
+    "Run `node --check script.js` in the project directory to confirm no syntax errors",
+    "Verify the secretPatterns array contains the original patterns plus 16 new ones by grepping for pattern names",
+    "Verify the confidence badge CSS classes exist in style.css"
+  ],
+  "blocked_reason": null,
+  "findings": ""
+}
