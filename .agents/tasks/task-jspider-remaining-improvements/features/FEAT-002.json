@@ -2,7 +2,7 @@
   "id": "FEAT-002",
   "type": "feat",
   "description": "Performance improvements: parallelize prober requests with a concurrency pool, add AbortController timeout to all fetch calls, optimize getLineNumber with pre-built line offset index and binary search, and use DocumentFragment for batch DOM rendering.",
-  "status": "in_progress",
+  "status": "completed",
   "steps": [
     "In script.js, replace the sequential for-loop in probeBtn.onclick with a concurrency pool pattern. Create a helper function (e.g., asyncPool(concurrency, items, iteratorFn)) that processes items with a configurable concurrency limit (default 5). Use Promise.allSettled for each batch. Keep the progress updates, stats updates, and stop functionality working. Read the request delay from localStorage (default 50ms) and add a delay between each individual request start.",
     "Add AbortController timeout to ALL fetch() calls in script.js. Create a helper function fetchWithTimeout(url, options = {}, timeoutMs = 10000) that creates an AbortController, sets a timeout to abort after timeoutMs, passes the signal to fetch, and clears the timeout on completion. Replace: (1) the fetch in recursiveScan, (2) the fetch in the prober loop. On abort, the catch should log a warning and continue gracefully.",
@@ -23,5 +23,5 @@
     "Grep for 'buildLineIndex' or similar binary search function in script.js"
   ],
   "blocked_reason": null,
-  "findings": ""
+  "findings": "All 4 performance improvements implemented successfully. File had CRLF line endings which were normalized to LF during editing. asyncPool uses a Set-based concurrency pool pattern. fetchWithTimeout wraps all fetch calls with a 10s AbortController timeout. buildLineIndex+getLineFromIndex replaces getLineNumber with O(log n) binary search. DocumentFragment used in both renderResults and filterProberResults. buildProberLineElement extracted as a shared helper."
 }
