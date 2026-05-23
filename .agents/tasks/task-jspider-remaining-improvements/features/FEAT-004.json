@@ -1,0 +1,28 @@
+{
+  "id": "FEAT-004",
+  "type": "fix",
+  "description": "Address all 5 issues from the security review: proxy URL validation, CSV formula injection escape, fetchWithTimeout signal override fix, Escape key guard for input focus, shared AbortController for prober stop, and replace remaining innerHTML in renderResults.",
+  "status": "in_progress",
+  "steps": [
+    "Add https:// scheme validation in the settings save handler before persisting the proxy URL to localStorage. Validate with new URL(base) and reject non-https schemes.",
+    "Escape CSV cells in prober export that start with =, +, -, @ by prefixing with a single quote. Also escape internal double quotes by doubling them.",
+    "Reverse the spread order in fetchWithTimeout from { signal: controller.signal, ...options } to { ...options, signal: controller.signal } so the timeout signal cannot be overridden.",
+    "Add a guard to the Escape key handler so it only triggers scan stop when document.activeElement is NOT an INPUT or TEXTAREA element.",
+    "Add a shared AbortController for the prober that gets passed to all fetchWithTimeout calls in the pool. When user clicks Stop, abort the controller to cancel all in-flight requests immediately.",
+    "Replace the remaining innerHTML 'No results found' message in renderResults with textContent/DOM methods for CSP consistency."
+  ],
+  "acceptance_criteria": [
+    "Proxy URL validation rejects non-https URLs before saving",
+    "CSV export escapes formula-triggering characters and double quotes",
+    "fetchWithTimeout signal cannot be overridden by caller options",
+    "Escape key does not fire stop when focused on INPUT or TEXTAREA",
+    "Prober stop aborts in-flight requests via a shared AbortController",
+    "No innerHTML usage for the 'No results found' message in renderResults",
+    "Running 'node --check script.js' passes without syntax errors"
+  ],
+  "verification": [
+    "Run 'node --check script.js' to validate JavaScript syntax"
+  ],
+  "blocked_reason": null,
+  "findings": null
+}
