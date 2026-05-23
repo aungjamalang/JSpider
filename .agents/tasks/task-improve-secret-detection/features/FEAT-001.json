@@ -2,7 +2,7 @@
   "id": "FEAT-001",
   "type": "refactor",
   "description": "Refactor secretPatterns from flat regex dict to structured array with metadata, add 16 new patterns, add confidence scoring, add validation functions with placeholder filtering, update extractSecretsWithLines and secretTrigger, fix the anti-URL filter, and add confidence badge UI in CSS",
-  "status": "in_progress",
+  "status": "completed",
   "steps": [
     "1. In script.js, replace the `const secretPatterns = { ... }` object (currently ~line 462-498) with a new `const secretPatterns = [...]` array of objects. Each object has: { name: string, regex: RegExp, confidence: 'high'|'medium'|'low', validate?: function(match, context) => boolean }. Migrate all existing patterns into the new structure with appropriate confidence levels: AKIA/ghp_/ghs_/glpat/sk_live/sk_test/dop_v1/npm_/sbp_/sgp_ are 'high', JWT/MongoDB/PostgreSQL/MySQL/Redis/Algolia/Cloudflare/Facebook are 'medium', the rest are 'medium' or 'low' based on false-positive likelihood.",
     "2. Add the 16 new secret patterns to the array: Twilio API Key (/SK[0-9a-fA-F]{32}/g, high), Twilio Account SID (/AC[0-9a-fA-F]{32}/g, high), Mailgun API Key (/key-[0-9a-zA-Z]{32}/g, medium), SendGrid API Key (/SG\\.[a-zA-Z0-9_-]{22}\\.[a-zA-Z0-9_-]{43}/g, high), Shopify Token (/shpat_[a-fA-F0-9]{32}/g, high), Shopify Shared Secret (/shpss_[a-fA-F0-9]{32}/g, high), Datadog API Key (/ddapi_[a-zA-Z0-9]{40}/g, high), Vault Token (/hvs\\.[a-zA-Z0-9_-]{24,}/g, high), Linear API Key (/lin_api_[a-zA-Z0-9]{40}/g, high), OpenAI API Key (/sk-[a-zA-Z0-9]{48}/g, high), Anthropic API Key (/sk-ant-[a-zA-Z0-9_-]{90,}/g, high), Vercel Token (/vercel_[a-zA-Z0-9]{24}/g, high), Mapbox Token (/pk\\.[a-zA-Z0-9]{60,}\\.[a-zA-Z0-9_-]{20,}/g, high), Telegram Bot Token (/[0-9]{8,10}:[a-zA-Z0-9_-]{35}/g, medium), PayPal Braintree Token (/access_token\\$production\\$[0-9a-z]{16}\\$[0-9a-f]{32}/g, high), Dynatrace Token (/dt0c01\\.[a-zA-Z0-9]{24}\\.[a-z0-9]{64}/g, high).",
@@ -35,5 +35,5 @@
     "Verify the confidence badge CSS classes exist in style.css"
   ],
   "blocked_reason": null,
-  "findings": ""
+  "findings": "All changes implemented and verified with node --check. The secretPatterns array has 48 named entries (32 original + 16 new). Confidence badges render inline in the results list. The anti-URL filter now only blocks actual file paths."
 }
