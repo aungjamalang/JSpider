@@ -682,11 +682,7 @@ const secretPatterns = [
   }},
   { name: "Segment Public API Token", regex: /\bsgp_[A-Z0-9_-]{60,70}\b/g, confidence: "high" },
   { name: "Segment API Key", regex: /(?:segment|sgmt).{0,16}(?:secret|private|access|key|token).{0,16}([A-Z0-9_-]{40,50}\.[A-Z0-9_-]{40,50})/gi, confidence: "medium" },
-  { name: "Facebook App ID", regex: /(?:facebook|fb).{0,8}(?:app|application).{0,16}(\d{15})\b/gi, confidence: "medium", validate: (val) => {
-    const num = parseInt(val, 10);
-    if (num > 1e9 && num < 2e9) return false;
-    return true;
-  }},
+  { name: "Facebook App ID", regex: /(?:facebook|fb).{0,8}(?:app|application).{0,16}(\d{15})\b/gi, confidence: "medium" },
   { name: "Facebook Secret Key", regex: /(?:facebook|fb).{0,32}(?:api|app|application|client|consumer|secret|key).{0,32}([a-z0-9]{32})\b/gi, confidence: "medium" },
   { name: "Facebook Access Token", regex: /EAACEdEose0cBA[A-Z0-9]{20,}\b/g, confidence: "high" },
   { name: "Google OAuth2 Access Token", regex: /\bya29\.[a-z0-9_-]{30,}\b/g, confidence: "high" },
@@ -717,11 +713,11 @@ const secretPatterns = [
   { name: "Datadog API Key", regex: /ddapi_[a-zA-Z0-9]{40}/g, confidence: "high" },
   { name: "Vault Token", regex: /hvs\.[a-zA-Z0-9_-]{24,}/g, confidence: "high" },
   { name: "Linear API Key", regex: /lin_api_[a-zA-Z0-9]{40}/g, confidence: "high" },
-  { name: "OpenAI API Key", regex: /sk-[a-zA-Z0-9]{48}/g, confidence: "high" },
+  { name: "OpenAI API Key", regex: /sk-(?!ant-|live_|test_)[a-zA-Z0-9]{48}/g, confidence: "high" },
   { name: "Anthropic API Key", regex: /sk-ant-[a-zA-Z0-9_-]{90,}/g, confidence: "high" },
   { name: "Vercel Token", regex: /vercel_[a-zA-Z0-9]{24}/g, confidence: "high" },
   { name: "Mapbox Token", regex: /pk\.[a-zA-Z0-9]{60,}\.[a-zA-Z0-9_-]{20,}/g, confidence: "high" },
-  { name: "Telegram Bot Token", regex: /[0-9]{8,10}:[a-zA-Z0-9_-]{35}/g, confidence: "medium" },
+  { name: "Telegram Bot Token", regex: /\b[0-9]{8,10}:[a-zA-Z0-9_-]{35}/g, confidence: "medium" },
   { name: "PayPal Braintree Token", regex: /access_token\$production\$[0-9a-z]{16}\$[0-9a-f]{32}/g, confidence: "high" },
   { name: "Dynatrace Token", regex: /dt0c01\.[a-zA-Z0-9]{24}\.[a-z0-9]{64}/g, confidence: "high" }
 ];
@@ -735,7 +731,8 @@ const blockedSecretKeywords = [
   "invalidExplanation", "DATE_MED", "TIME_WITH", "DATETIME_", "TIME_24"
 ];
 
-const placeholderKeywords = ['example', 'placeholder', 'test', 'sample', 'dummy', 'fake', 'your_', 'xxx', 'TODO', 'CHANGEME', 'INSERT', 'REPLACE'];
+const placeholderValueKeywords = ['example', 'placeholder', 'sample', 'dummy', 'fake', 'your_', 'xxx', 'TODO', 'CHANGEME', 'INSERT', 'REPLACE'];
+const placeholderContextKeywords = ['example', 'placeholder', 'test', 'sample', 'dummy', 'fake', 'your_', 'xxx', 'TODO', 'CHANGEME', 'INSERT', 'REPLACE'];
 
 // BLOCK garbage resource extensions
 const excludedExtensions = [
@@ -783,7 +780,7 @@ const state = {
   secrets: new Set(),
   files: new Set(),
   parameters: new Set(),
-  allData: [], // { source, type, value, line }
+  allData: [], // { source, type, value, line, confidence }
   scannedUrls: new Set(),
   probedDomains: new Set(),
   isScanning: false,
@@ -994,7 +991,8 @@ function extractSecretsWithLines(content) {
       const lowerContext = surroundingContext.toLowerCase();
       const lowerVal = val.toLowerCase();
 
-      if (placeholderKeywords.some(kw => lowerContext.includes(kw.toLowerCase()) || lowerVal.includes(kw.toLowerCase()))) return;
+      if (placeholderValueKeywords.some(kw => lowerVal.includes(kw.toLowerCase()))) return;
+      if (pattern.confidence !== 'high' && placeholderContextKeywords.some(kw => lowerContext.includes(kw.toLowerCase()))) return;
 
       // Run validate function if present
       if (pattern.validate && !pattern.validate(val, surroundingContext)) return;
@@ -1419,7 +1417,7 @@ const exportCsv = document.getElementById("exportCsv");
 const exportMd = document.getElementById("exportMd");
 
 exportCsv.onclick = () => {
-  const csv = "Source,Line,Type,Value\n" + state.allData.map(d => `"${d.source}",${d.line},"${d.type}","${d.value.replace(/"/g, '""')}"`).join("\n");
+  const csv = "Source,Line,Type,Value,Confidence\n" + state.allData.map(d => `"${d.source}",${d.line},"${d.type}","${d.value.replace(/"/g, '""')}","${d.confidence || ''}"`).join("\n");
   downloadFile("jjs-results.csv", csv, "text/csv");
 };
 
@@ -1436,14 +1434,14 @@ exportMd.onclick = () => {
 
   for (const [src, items] of Object.entries(grouped)) {
     md += `### ${src}\n`;
-    items.forEach(it => md += `- [L${it.line}] [${it.type}] ${it.value}\n`);
+    items.forEach(it => md += `- [L${it.line}] [${it.type}]${it.confidence ? ' [' + it.confidence + ']' : ''} ${it.value}\n`);
     md += "\n";
   }
   downloadFile("jjs-report.md", md, "text/markdown");
 };
 
 exportTxt.onclick = () => {
-  const content = state.allData.map(d => `[L${d.line}] [${d.type}] ${d.value} (Source: ${d.source})`).join("\n");
+  const content = state.allData.map(d => `[L${d.line}] [${d.type}]${d.confidence ? ' [' + d.confidence + ']' : ''} ${d.value} (Source: ${d.source})`).join("\n");
   downloadFile("jjs-endpoints.txt", content, "text/plain");
 };
 
