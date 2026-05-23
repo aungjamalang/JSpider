@@ -1,0 +1,27 @@
+{
+  "id": "FEAT-002",
+  "type": "feat",
+  "description": "Performance improvements: parallelize prober requests with a concurrency pool, add AbortController timeout to all fetch calls, optimize getLineNumber with pre-built line offset index and binary search, and use DocumentFragment for batch DOM rendering.",
+  "status": "in_progress",
+  "steps": [
+    "In script.js, replace the sequential for-loop in probeBtn.onclick with a concurrency pool pattern. Create a helper function (e.g., asyncPool(concurrency, items, iteratorFn)) that processes items with a configurable concurrency limit (default 5). Use Promise.allSettled for each batch. Keep the progress updates, stats updates, and stop functionality working. Read the request delay from localStorage (default 50ms) and add a delay between each individual request start.",
+    "Add AbortController timeout to ALL fetch() calls in script.js. Create a helper function fetchWithTimeout(url, options = {}, timeoutMs = 10000) that creates an AbortController, sets a timeout to abort after timeoutMs, passes the signal to fetch, and clears the timeout on completion. Replace: (1) the fetch in recursiveScan, (2) the fetch in the prober loop. On abort, the catch should log a warning and continue gracefully.",
+    "Optimize getLineNumber() in script.js. Replace the current O(n) per-call implementation with a two-part approach: (a) A function buildLineIndex(content) that pre-builds an array of line start offsets (scan content once, record position of each newline). (b) A function getLineFromIndex(lineIndex, charIndex) that uses binary search on the offset array to find the line number. Update extractEndpointsWithLines, extractSecretsWithLines, and extractFilesWithLines to call buildLineIndex once per content string, then use getLineFromIndex for each match.",
+    "In script.js, optimize renderResults() to use DocumentFragment. Instead of appending each card directly to the results div, create a DocumentFragment, build all cards, append them to the fragment, then do a single results.appendChild(fragment). Similarly, in filterProberResults() use a DocumentFragment for re-rendering prober lines."
+  ],
+  "acceptance_criteria": [
+    "The prober uses a concurrency pool (multiple parallel requests at once, configurable, default 5)",
+    "All fetch() calls use AbortController with a 10-second default timeout",
+    "getLineNumber is replaced with buildLineIndex + binary search pattern",
+    "renderResults() and filterProberResults() use DocumentFragment for batch DOM updates",
+    "Running 'node --check script.js' passes without syntax errors"
+  ],
+  "verification": [
+    "Run 'node --check script.js' to validate JavaScript syntax",
+    "Grep for 'AbortController' in script.js - should find usage",
+    "Grep for 'DocumentFragment' in script.js - should find usage",
+    "Grep for 'buildLineIndex' or similar binary search function in script.js"
+  ],
+  "blocked_reason": null,
+  "findings": ""
+}
