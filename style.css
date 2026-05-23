@@ -646,6 +646,56 @@ body {
   box-shadow: var(--shadow-lg), var(--shadow-glow);
 }
 
+/* Settings Section */
+.settings-section {
+  cursor: default;
+}
+
+.settings-section:hover {
+  transform: none;
+}
+
+.settings-header {
+  display: flex;
+  align-items: center;
+  gap: var(--space-lg);
+  cursor: pointer;
+  position: relative;
+  z-index: 1;
+}
+
+.settings-header .card-title {
+  flex: 1;
+}
+
+.settings-arrow {
+  font-size: 1rem;
+  color: var(--text-dim);
+  transition: var(--transition);
+}
+
+.settings-content {
+  margin-top: var(--space-xl);
+  position: relative;
+  z-index: 1;
+}
+
+.settings-field {
+  margin-bottom: var(--space-lg);
+}
+
+.settings-field label {
+  display: block;
+  margin-bottom: var(--space-sm);
+  font-size: 0.9rem;
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+
+.settings-content .btn {
+  margin-top: var(--space-md);
+}
+
 /* Card Header */
 .card-header {
   display: flex;

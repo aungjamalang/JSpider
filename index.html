@@ -150,6 +150,41 @@
       </div>
     </header>
 
+    <!-- Settings Section -->
+    <section class="settings-section glass-card">
+      <div class="card-shine"></div>
+      <div class="settings-header" id="settingsToggle">
+        <div class="card-icon">
+          <i class="fas fa-cog"></i>
+        </div>
+        <div class="card-title">
+          <h2>Settings</h2>
+          <p>Configure proxy and request options</p>
+        </div>
+        <span class="settings-arrow">&#9654;</span>
+      </div>
+      <div id="settingsContent" class="settings-content" style="display: none;">
+        <div class="settings-field">
+          <label for="settingsProxyUrl">Proxy URL</label>
+          <div class="input-wrapper glass-input">
+            <i class="fas fa-server input-icon"></i>
+            <input id="settingsProxyUrl" type="text" placeholder="https://your-proxy.workers.dev/?url=" />
+          </div>
+        </div>
+        <div class="settings-field">
+          <label for="requestDelayInput">Request Delay (ms)</label>
+          <div class="input-wrapper glass-input">
+            <i class="fas fa-clock input-icon"></i>
+            <input id="requestDelayInput" type="number" min="0" value="50" placeholder="50" />
+          </div>
+        </div>
+        <button id="saveSettingsBtn" class="btn btn-primary">
+          <i class="fas fa-save"></i>
+          <span>Save Settings</span>
+        </button>
+      </div>
+    </section>
+
     <!-- Smart Crawler Section -->
     <div id="crawler-section">
       <!-- Stats Dashboard -->
