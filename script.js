@@ -648,6 +648,31 @@ function getRequestDelay() {
   return saved !== null ? parseInt(saved, 10) : 50;
 }
 
+async function fetchWithTimeout(url, options = {}, timeoutMs = 10000) {
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const response = await fetch(url, { signal: controller.signal, ...options });
+    return response;
+  } finally {
+    clearTimeout(timeoutId);
+  }
+}
+
+async function asyncPool(concurrency, items, iteratorFn) {
+  const executing = new Set();
+  for (const item of items) {
+    const p = Promise.resolve().then(() => iteratorFn(item));
+    executing.add(p);
+    const clean = () => executing.delete(p);
+    p.then(clean, clean);
+    if (executing.size >= concurrency) {
+      await Promise.race(executing);
+    }
+  }
+  await Promise.allSettled([...executing]);
+}
+
 const endpointRegex = new RegExp(
   `(?:"|')((?:[a-zA-Z]{1,10}:\\/\\/|\\/\\/)[^"']*?|(?:\\/|\\.\\/|\\.\\.\\/)[^"'\\s<>]+|[a-zA-Z0-9_\\-/]+\\.[a-z]{1,5}(?:\\?[^"'\\s]*)?)(?:"|')`,
   "g"
@@ -903,7 +928,7 @@ async function recursiveScan(url, maxDepth, currentDepth = 0, targetHost = null)
     status.innerText = `Scanning: ${normUrl}`;
     setProgress(Math.min(95, (state.scanned / 15) * 100));
 
-    const res = await fetch(proxyUrl(normUrl));
+    const res = await fetchWithTimeout(proxyUrl(normUrl));
     if (!res.ok) return;
     const content = await res.text();
 
@@ -950,22 +975,37 @@ async function recursiveScan(url, maxDepth, currentDepth = 0, targetHost = null)
   }
 }
 
-// Optimized Line Counter - O(n) scan instead of O(n) string duplication
-function getLineNumber(content, index) {
-  let line = 1;
-  let pos = 0;
-  while ((pos = content.indexOf("\n", pos)) !== -1 && pos < index) {
-    line++;
-    pos++;
+// Pre-built line index for O(1) line lookups via binary search
+function buildLineIndex(content) {
+  const offsets = [0];
+  for (let i = 0; i < content.length; i++) {
+    if (content[i] === '\n') {
+      offsets.push(i + 1);
+    }
   }
-  return line;
+  return offsets;
+}
+
+function getLineFromIndex(lineIndex, charIndex) {
+  let low = 0;
+  let high = lineIndex.length - 1;
+  while (low <= high) {
+    const mid = (low + high) >>> 1;
+    if (lineIndex[mid] <= charIndex) {
+      low = mid + 1;
+    } else {
+      high = mid - 1;
+    }
+  }
+  return low; // 1-based line number
 }
 
 function extractEndpointsWithLines(content) {
+  const lineIndex = buildLineIndex(content);
   const matches = [...content.matchAll(endpointRegex)];
   return matches.map(m => ({
     value: m[1],
-    line: getLineNumber(content, m.index)
+    line: getLineFromIndex(lineIndex, m.index)
   })).filter(e => {
     // Filter out Webhooks from standard endpoints so they show as Secrets (Warning color)
     if (e.value.includes("hooks.slack.com") || e.value.includes("discord.com/api/webhooks")) return false;
@@ -977,6 +1017,7 @@ function extractSecretsWithLines(content) {
   // Fast-Path: If nothing looks like a secret, skip 20+ regex scans
   if (!secretTrigger.test(content)) return [];
 
+  const lineIndex = buildLineIndex(content);
   const found = [];
   for (const pattern of secretPatterns) {
     pattern.regex.lastIndex = 0;
@@ -1007,7 +1048,7 @@ function extractSecretsWithLines(content) {
 
       found.push({
         value: `${pattern.name}: ${val}`,
-        line: getLineNumber(content, m.index),
+        line: getLineFromIndex(lineIndex, m.index),
         confidence: pattern.confidence
       });
     });
@@ -1018,11 +1059,12 @@ function extractSecretsWithLines(content) {
 function extractFilesWithLines(content) {
   // Path-Fidelity File Detection - Updated to prioritize absolute URLs and avoid internal protocol truncation
   const fileRegex = /((?:https?:\/\/|(?<=["']))[^"'\s<>]*\.(?:json|xml|config|env|yaml|yml|sql|db|bak|zip|tar|gz|7z|pdf|doc|docx|js|html|php|asp|aspx|jsp|txt)(?:\?[^"'\s]*)?)(?:["'\s]|$)/gi;
+  const lineIndex = buildLineIndex(content);
   const matches = [...content.matchAll(fileRegex)];
 
   return matches.map(m => ({
     value: m[1],
-    line: getLineNumber(content, m.index)
+    line: getLineFromIndex(lineIndex, m.index)
   })).filter(f => {
     if (!f.value || f.value.startsWith(".")) return false;
     // Length check to avoid massive false positives
@@ -1151,12 +1193,19 @@ probeBtn.onclick = async () => {
 
     let completed = 0;
     const total = sensitivePaths.length;
+    const delay = getRequestDelay();
+    const concurrency = 5;
 
-    for (const path of sensitivePaths) {
+    await asyncPool(concurrency, sensitivePaths, async (path) => {
+      if (isProberStopped) return;
+
+      await new Promise(r => setTimeout(r, delay));
+
       if (isProberStopped) {
         proberStatus.innerText = `Probing stopped manually.`;
-        break;
+        return;
       }
+
       completed++;
       const percent = Math.round((completed / total) * 100);
       proberProgressBar.style.width = percent + "%";
@@ -1170,7 +1219,7 @@ probeBtn.onclick = async () => {
       const proxyUrlWithTarget = proxyUrl(fullUrl);
 
       try {
-        const res = await fetch(proxyUrlWithTarget, { method: 'GET' });
+        const res = await fetchWithTimeout(proxyUrlWithTarget, { method: 'GET' });
         const status = res.status;
         const text = await res.text();
         const length = text.length;
@@ -1192,6 +1241,7 @@ probeBtn.onclick = async () => {
           renderProberLine(path, status, fullUrl, length);
         }
       } catch (e) {
+        console.warn('Prober fetch failed:', path, e);
         stats[404]++;
         proberStat404.innerText = stats[404];
         const resultItem = { path, status: "ERROR", fullUrl, length: 0 };
@@ -1201,7 +1251,7 @@ probeBtn.onclick = async () => {
           renderProberLine(path, "ERROR", fullUrl, 0);
         }
       }
-    }
+    });
     if (!isProberStopped) {
       proberStatus.innerText = `Probing complete! ${total} paths checked.`;
     }
@@ -1224,11 +1274,16 @@ const filterProberResults = (filter) => {
   if (filter) activeProberFilter = filter;
   proberResults.innerHTML = "";
 
+  const fragment = document.createDocumentFragment();
+
   proberData.forEach(item => {
     if (doesItemMatchFilters(item)) {
-      renderProberLine(item.path, item.status, item.fullUrl, item.length);
+      const line = buildProberLineElement(item.path, item.status, item.fullUrl, item.length);
+      fragment.appendChild(line);
     }
   });
+
+  proberResults.appendChild(fragment);
 
   // Update button active state
   document.querySelectorAll("[data-prober-filter]").forEach(btn => {
@@ -1276,7 +1331,7 @@ document.querySelectorAll("#prober-filter-section .tab-btn").forEach(btn => {
   btn.onclick = () => filterProberResults(btn.getAttribute("data-prober-filter"));
 });
 
-function renderProberLine(path, status, fullUrl, length) {
+function buildProberLineElement(path, status, fullUrl, length) {
   const line = document.createElement("div");
   line.className = "prober-line";
 
@@ -1343,6 +1398,12 @@ function renderProberLine(path, status, fullUrl, length) {
   line.appendChild(pathSpan);
   line.appendChild(rightDiv);
 
+  return line;
+}
+
+function renderProberLine(path, status, fullUrl, length) {
+  const line = buildProberLineElement(path, status, fullUrl, length);
+
   // Remove loading text if first result
   if (proberResults.querySelector(".status")) proberResults.innerHTML = "";
   proberResults.appendChild(line);
@@ -1390,6 +1451,8 @@ function renderResults(filter = "", category = "all") {
     return;
   }
 
+  const fragment = document.createDocumentFragment();
+
   for (const [source, items] of sourceEntries) {
     const card = document.createElement("div");
     card.className = "card";
@@ -1429,8 +1492,10 @@ function renderResults(filter = "", category = "all") {
       list.appendChild(li);
     });
     card.appendChild(list);
-    results.appendChild(card);
+    fragment.appendChild(card);
   }
+
+  results.appendChild(fragment);
 }
 
 async function copyToClipboard(text, btn) {
